@@ -55,7 +55,7 @@ export PATH
 : "${REPO_DIR:=}"
 # Log file that receives the timestamped output and the result line.
 : "${LOG_FILE:=/var/log/backup-to-git.log}"
-# Email alerting; an alert is only sent when this is "true".
+# Email alerting; an alert is only sent for true, TRUE, 1, yes or YES.
 : "${EMAIL_ENABLED:=false}"
 # SMTP server used by curl to send the alert.
 : "${SMTP_URL:=smtp://localhost:25}"
@@ -93,6 +93,16 @@ Settings (environment variables, defaults shown):
   EMAIL_FROM      ${EMAIL_FROM}
   EMAIL_TO        ${EMAIL_TO}
 EOF
+}
+
+# Report whether email alerting is enabled by one of the accepted values.
+email_enabled() {
+    case "$EMAIL_ENABLED" in
+        true|TRUE|1|yes|YES)
+            return 0
+            ;;
+    esac
+    return 1
 }
 
 # Send one plain-text email through the SMTP server named by SMTP_URL.
@@ -199,6 +209,13 @@ Exit status: ${rc}"
             done < <(printf '%s\n' "$clean" | tail -n 25)
         fi
     fi
+
+    # Truncation can split a character under the C locale; clean the tail once
+    # more so the body stays valid UTF-8.
+    if [ -n "$tail_text" ] && command -v iconv >/dev/null 2>&1; then
+        tail_text=$(printf '%s\n' "$tail_text" | iconv -f UTF-8 -t UTF-8 -c || true)
+    fi
+
     if [ -n "$tail_text" ]; then
         body="${body}
 
@@ -206,7 +223,7 @@ Last lines of output:
 ${tail_text%$'\n'}"
     fi
 
-    if [ "$EMAIL_ENABLED" = "true" ]; then
+    if email_enabled; then
         if send_email "$subject" "$body"; then
             log_text "alert sent to ${EMAIL_TO}"
             alert_sent=true
@@ -220,17 +237,17 @@ ${tail_text%$'\n'}"
     printf 'backup-to-git FAILED: %s\n' "$reason" >&2
 
     # An undeliverable alert is a harder failure than a reported one.
-    if [ "$EMAIL_ENABLED" = "true" ] && [ "$alert_sent" != "true" ]; then
+    if email_enabled && [ "$alert_sent" != "true" ]; then
         exit 2
     fi
     exit 1
 }
 
-# Send one test alert through the normal mail path; needs EMAIL_ENABLED=true.
+# Send one test alert through the normal mail path; needs email alerting on.
 test_alert() {
     local host body
 
-    if [ "$EMAIL_ENABLED" != "true" ]; then
+    if ! email_enabled; then
         printf 'email alerting is disabled (EMAIL_ENABLED=false)\n' >&2
         exit 2
     fi
@@ -260,7 +277,7 @@ run_backup() {
     # Run the backup command under a timeout, keeping stdout and stderr.
     ran=true
     rc=0
-    timeout --kill-after=30 "$BACKUP_TIMEOUT" "$BACKUP_CMD" \
+    env PYTHONUNBUFFERED=1 timeout --kill-after=30 "$BACKUP_TIMEOUT" "$BACKUP_CMD" \
         >"$OUTPUT_FILE" 2>&1 || rc=$?
 
     if [ "$rc" -ne 0 ]; then

@@ -168,7 +168,11 @@ def git_operations(repo_dir):
                     log_message("Backup pushed successfully.")
                     pushed = True
             except (subprocess.CalledProcessError, ValueError):
-                pass
+                log_message(
+                    "Could not determine whether commits are unpushed.",
+                    error=True
+                )
+                return False
             if not pushed:
                 log_message("No changes to commit.")
             return True
