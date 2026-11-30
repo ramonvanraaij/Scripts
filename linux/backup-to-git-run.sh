@@ -149,9 +149,9 @@ log_text() {
 
     timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-    # Probe the append with a simple command; a failing redirection on the
-    # compound below still leaves the compound's own status at 0. The group
-    # keeps the probe's own redirection error off stderr.
+    # Probe the append once before the loop, so an unwritable log latches here
+    # instead of printing a shell error for every line. The group keeps the
+    # probe's own redirection error off stderr.
     if ! { : >> "$LOG_FILE"; } 2>/dev/null; then
         printf 'backup-to-git: cannot write log file %s\n' "$LOG_FILE" >&2
         LOG_BROKEN=true
@@ -248,7 +248,7 @@ test_alert() {
     local host body
 
     if ! email_enabled; then
-        printf 'email alerting is disabled (EMAIL_ENABLED=false)\n' >&2
+        printf 'email alerting is disabled (EMAIL_ENABLED=%s)\n' "$EMAIL_ENABLED" >&2
         exit 2
     fi
 
@@ -288,13 +288,21 @@ run_backup() {
         fi
     elif [ -n "$REPO_DIR" ]; then
         # A commit that was never pushed is a failed backup too.
-        local count=""
-        count=$(git -C "$REPO_DIR" rev-list --count '@{upstream}..HEAD' 2>/dev/null) || count=""
+        local count="" err=""
+        if ! count=$(git -C "$REPO_DIR" rev-list --count '@{upstream}..HEAD' 2>/dev/null); then
+            err=$(git -C "$REPO_DIR" rev-list --count '@{upstream}..HEAD' 2>&1 >/dev/null) || true
+            count=""
+        fi
         case "$count" in
             0)
                 ;;
             ""|*[!0-9]*)
-                reason="unpushed commits or unreadable repository state (git failed)"
+                if [ -n "$err" ]; then
+                    err=${err%%$'\n'*}
+                    reason="unpushed commits or unreadable repository state (git failed: $err)"
+                else
+                    reason="unpushed commits or unreadable repository state (git failed)"
+                fi
                 ;;
             *)
                 reason="unpushed commits or unreadable repository state ($count)"

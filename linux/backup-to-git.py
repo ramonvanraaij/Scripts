@@ -73,7 +73,8 @@ def run_command(command, cwd=None, check=True):
             check=check,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True
+            encoding="utf-8",
+            errors="replace"
         )
         return result
     except subprocess.CalledProcessError as e:
