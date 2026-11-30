@@ -68,7 +68,7 @@ The repository is organized as follows:
 *   `linux/`: Contains scripts for various Linux distributions and applications.
     *   `AlmaLinux/`, `Alpine Linux/`, `Arch Linux/`, `Debian/`: Distribution-specific scripts.
     *   `Distrobox/`, `iSH/`, `nginx/`, `QNAP/`, `Proxmox/`, `Proxmox Mail Gateway/`: Application-specific scripts.
-    *   `backup_wordpress.sh`, `backup-to-git.py`: General-purpose backup scripts.
+    *   `backup_wordpress.sh`, `backup-to-git.py`, `backup-to-git-run.sh`: General-purpose backup scripts.
 *   `.gitignore`: Excludes common temporary files, packages, and logs.
 *   [`LICENSE.md`](LICENSE.md): The BSD 3-Clause License for the repository.
 *   `README.md`: A brief introduction to the script collection.
@@ -85,6 +85,7 @@ Here are a few key scripts in this collection:
 *   **`linux/backup_wordpress.sh`**: A comprehensive script for backing up a WordPress site, including the database and files. It supports remote backups, rotation, and email notifications.
 *   **`linux/nginx/update-cloudflare-ips.sh`**: Automatically updates Nginx's trusted proxy list for Cloudflare IPs to ensure correct IP address resolution.
 *   **`linux/backup-to-git.py`**: A Python script that uses `rsync` to back up files and directories to a local Git repository and pushes the changes to a remote repository.
+*   **`linux/backup-to-git-run.sh`**: A cron wrapper for `backup-to-git.py` that logs the run and sends one email when the backup fails (timeout, nonzero exit, unpushed commits).
 *   **`linux/iSH/dns-lookup.py`**: A simple Python script for performing DNS 'A' record lookups using Google's DNS-over-HTTPS service.
 *   **`linux/cloudflare/cloudflare-cache-purge.sh`**: A script to purge the Cloudflare cache for a specific zone, with support for both interactive and non-interactive (flag-based) operation.
 *   **`linux/batocera/dedupe_roms.py`**: A Python script for intelligent ROM deduplication on Batocera/RetroDeck, using generation, year, region, and file size to determine the best version, with special handling for MAME/FBNeo and handhelds.
