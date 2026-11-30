@@ -28,9 +28,10 @@
 # 4. Verify the mail path: backup-to-git-run.sh --test-alert
 #
 # **Note:**
-# A successful run never sends an email and prints nothing. The exit status is
-# 0 on success, 1 on a failure that was reported and 2 when the alert itself
-# could not be delivered.
+# A successful run sends no email and prints nothing, except a warning when the
+# log file cannot be written. The exit status is 0 on success, 1 on a failure
+# that was reported, and 2 when the alert could not be delivered, alerting is
+# disabled for --test-alert, or the arguments are wrong.
 # =================================================================
 
 # --- Script Configuration ---
@@ -104,6 +105,7 @@ send_email() {
         printf 'Date: %s\r\n' "$(date -R 2>/dev/null || date)"
         printf 'MIME-Version: 1.0\r\n'
         printf 'Content-Type: text/plain; charset=UTF-8\r\n'
+        printf 'Content-Transfer-Encoding: 8bit\r\n'
         printf '\r\n'
         printf '%s\n' "$body" | sed 's/$/\r/'
     } | curl --connect-timeout 10 --max-time 30 \
@@ -136,6 +138,16 @@ log_text() {
     fi
 
     timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+    # Probe the append with a simple command; a failing redirection on the
+    # compound below still leaves the compound's own status at 0. The group
+    # keeps the probe's own redirection error off stderr.
+    if ! { : >> "$LOG_FILE"; } 2>/dev/null; then
+        printf 'backup-to-git: cannot write log file %s\n' "$LOG_FILE" >&2
+        LOG_BROKEN=true
+        return 0
+    fi
+
     if ! {
         while IFS= read -r line; do
             printf '%s %s\n' "$timestamp" "$line"

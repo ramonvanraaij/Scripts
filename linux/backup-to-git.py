@@ -151,7 +151,26 @@ def git_operations(repo_dir):
     try:
         status_result = run_command(["git", "status", "--porcelain"], cwd=repo_dir)
         if not status_result.stdout.strip():
-            log_message("No changes to commit.")
+            # An earlier run may have committed without pushing.
+            pushed = False
+            try:
+                count_result = run_command(
+                    ["git", "rev-list", "--count", "@{upstream}..HEAD"],
+                    cwd=repo_dir
+                )
+                if int(count_result.stdout.strip()) > 0:
+                    log_message("Unpushed commits found. Pushing to remote...")
+                    try:
+                        run_command(["git", "push"], cwd=repo_dir)
+                    except subprocess.CalledProcessError:
+                        log_message("Git push failed.", error=True)
+                        return False
+                    log_message("Backup pushed successfully.")
+                    pushed = True
+            except (subprocess.CalledProcessError, ValueError):
+                pass
+            if not pushed:
+                log_message("No changes to commit.")
             return True
     except subprocess.CalledProcessError:
         log_message("Failed to check git status.", error=True)
