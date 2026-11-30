@@ -85,7 +85,7 @@ Here are a few key scripts in this collection:
 *   **`linux/backup_wordpress.sh`**: A comprehensive script for backing up a WordPress site, including the database and files. It supports remote backups, rotation, and email notifications.
 *   **`linux/nginx/update-cloudflare-ips.sh`**: Automatically updates Nginx's trusted proxy list for Cloudflare IPs to ensure correct IP address resolution.
 *   **`linux/backup-to-git.py`**: A Python script that uses `rsync` to back up files and directories to a local Git repository and pushes the changes to a remote repository.
-*   **`linux/backup-to-git-run.sh`**: A cron wrapper for `backup-to-git.py` that logs the run and sends one email when the backup fails (timeout, nonzero exit, unpushed commits; the unpushed-commit check needs `REPO_DIR` set to the local repository and is off while it is empty).
+*   **`linux/backup-to-git-run.sh`**: A cron wrapper for `backup-to-git.py` that logs the run and sends one email when the backup command times out or exits nonzero (the Python script exits nonzero when the push fails or commits are left unpushed); email is sent only when `EMAIL_ENABLED=true` (the default is false).
 *   **`linux/iSH/dns-lookup.py`**: A simple Python script for performing DNS 'A' record lookups using Google's DNS-over-HTTPS service.
 *   **`linux/cloudflare/cloudflare-cache-purge.sh`**: A script to purge the Cloudflare cache for a specific zone, with support for both interactive and non-interactive (flag-based) operation.
 *   **`linux/batocera/dedupe_roms.py`**: A Python script for intelligent ROM deduplication on Batocera/RetroDeck, using generation, year, region, and file size to determine the best version, with special handling for MAME/FBNeo and handhelds.

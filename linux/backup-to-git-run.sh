@@ -11,16 +11,16 @@
 # prefixed with a UTC timestamp and appended to a log file. The exit status
 # of the backup is captured, so a failing backup is reported instead of
 # passing unnoticed. A single email alert is sent when the backup fails and
-# EMAIL_ENABLED is true, including a timeout or a commit that was never
-# pushed; --test-alert sends one test mail on request.
+# EMAIL_ENABLED is true: a timeout or a nonzero exit, which includes a failed
+# push or commits left unpushed by backup-to-git.py. --test-alert sends one
+# test mail on request.
 #
 # It performs the following actions:
 # 1. Reads its configuration from the environment.
 # 2. Creates a temporary file for the output of this run.
 # 3. Runs backup-to-git.py under a timeout and captures its exit status.
-# 4. Checks the repository for unpushed commits when REPO_DIR is set.
-# 5. Appends the timestamped output and a result line to the log file.
-# 6. Sends one email alert when anything failed and EMAIL_ENABLED is true, and
+# 4. Appends the timestamped output and a result line to the log file.
+# 5. Sends one email alert when anything failed and EMAIL_ENABLED is true, and
 #    exits non-zero.
 #
 # Usage:
@@ -53,8 +53,6 @@ export PATH
 : "${BACKUP_CMD:="$(cd "$(dirname "$0")" && pwd)/backup-to-git.py"}"
 # Seconds the backup command may run before it is killed.
 : "${BACKUP_TIMEOUT:=3600}"
-# Repository checked for unpushed commits; the check is skipped when empty.
-: "${REPO_DIR:=}"
 # Log file that receives the timestamped output and the result line.
 : "${LOG_FILE:=/var/log/backup-to-git.log}"
 # Email alerting; an alert is only sent for true, TRUE, 1, yes or YES.
@@ -75,14 +73,28 @@ trap 'if [ -n "${OUTPUT_FILE:-}" ]; then rm -f "$OUTPUT_FILE" || true; fi' EXIT
 
 # Print the usage text, including every setting and its default.
 usage() {
-    local smtp_display=$SMTP_URL rest authority scheme
+    local smtp_display=$SMTP_URL rest authority scheme tail
     case "$SMTP_URL" in
         *://*)
             scheme=${SMTP_URL%%://*}://
             rest=${SMTP_URL#*://}
             authority=${rest%%/*}
+            tail=""
+            case "$rest" in
+                */*) tail="/${rest#*/}" ;;
+            esac
             case "$authority" in
-                *@*) smtp_display="${scheme}***@${rest#*@}" ;;
+                *@*) smtp_display="${scheme}***@${authority##*@}${tail}" ;;
+            esac
+            ;;
+        *)
+            authority=${SMTP_URL%%/*}
+            tail=""
+            case "$SMTP_URL" in
+                */*) tail="/${SMTP_URL#*/}" ;;
+            esac
+            case "$authority" in
+                *@*) smtp_display="***@${authority##*@}${tail}" ;;
             esac
             ;;
     esac
@@ -99,7 +111,6 @@ Options:
 Settings (environment variables, defaults shown):
   BACKUP_CMD      ${BACKUP_CMD}
   BACKUP_TIMEOUT  ${BACKUP_TIMEOUT}
-  REPO_DIR        ${REPO_DIR:-<empty>}
   LOG_FILE        ${LOG_FILE}
   EMAIL_ENABLED   ${EMAIL_ENABLED}
   SMTP_URL        ${smtp_display}
@@ -308,28 +319,6 @@ run_backup() {
         else
             reason="backup command failed"
         fi
-    elif [ -n "$REPO_DIR" ]; then
-        # A commit that was never pushed is a failed backup too.
-        local count="" err=""
-        if ! count=$(git -C "$REPO_DIR" rev-list --count '@{upstream}..HEAD' 2>/dev/null); then
-            err=$(git -C "$REPO_DIR" rev-list --count '@{upstream}..HEAD' 2>&1 >/dev/null) || true
-            count=""
-        fi
-        case "$count" in
-            0)
-                ;;
-            ""|*[!0-9]*)
-                if [ -n "$err" ]; then
-                    err=${err%%$'\n'*}
-                    reason="unpushed commits or unreadable repository state (git failed: $err)"
-                else
-                    reason="unpushed commits or unreadable repository state (git failed)"
-                fi
-                ;;
-            *)
-                reason="unpushed commits or unreadable repository state ($count)"
-                ;;
-        esac
     fi
 
     output=$(cat "$OUTPUT_FILE" 2>/dev/null) || output=""
