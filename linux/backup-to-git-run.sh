@@ -10,8 +10,9 @@
 # This script runs backup-to-git.py from cron. Every line of its output is
 # prefixed with a UTC timestamp and appended to a log file. The exit status
 # of the backup is captured, so a failing backup is reported instead of
-# passing unnoticed. A single email alert is sent when (and only when) the
-# backup fails, including a timeout or a commit that was never pushed.
+# passing unnoticed. A single email alert is sent when the backup fails and
+# EMAIL_ENABLED is true, including a timeout or a commit that was never
+# pushed; --test-alert sends one test mail on request.
 #
 # It performs the following actions:
 # 1. Reads its configuration from the environment.
@@ -19,7 +20,8 @@
 # 3. Runs backup-to-git.py under a timeout and captures its exit status.
 # 4. Checks the repository for unpushed commits when REPO_DIR is set.
 # 5. Appends the timestamped output and a result line to the log file.
-# 6. Sends one email alert and exits non-zero when anything failed.
+# 6. Sends one email alert when anything failed and EMAIL_ENABLED is true, and
+#    exits non-zero.
 #
 # Usage:
 # 1. Place this script next to backup-to-git.py.
@@ -41,7 +43,7 @@ set -o errexit -o nounset -o pipefail
 # Restrict the permissions of files created by this script.
 umask 077
 
-# Extend PATH without replacing it, so stub commands can be placed first.
+# Extend PATH without replacing it, because cron's PATH may be minimal.
 PATH="${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin"
 export PATH
 
@@ -73,6 +75,17 @@ trap 'if [ -n "${OUTPUT_FILE:-}" ]; then rm -f "$OUTPUT_FILE" || true; fi' EXIT
 
 # Print the usage text, including every setting and its default.
 usage() {
+    local smtp_display=$SMTP_URL rest authority scheme
+    case "$SMTP_URL" in
+        *://*)
+            scheme=${SMTP_URL%%://*}://
+            rest=${SMTP_URL#*://}
+            authority=${rest%%/*}
+            case "$authority" in
+                *@*) smtp_display="${scheme}***@${rest#*@}" ;;
+            esac
+            ;;
+    esac
     cat <<EOF
 Usage: $(basename "$0") [--help | --test-alert]
 
@@ -89,7 +102,7 @@ Settings (environment variables, defaults shown):
   REPO_DIR        ${REPO_DIR:-<empty>}
   LOG_FILE        ${LOG_FILE}
   EMAIL_ENABLED   ${EMAIL_ENABLED}
-  SMTP_URL        ${SMTP_URL}
+  SMTP_URL        ${smtp_display}
   EMAIL_FROM      ${EMAIL_FROM}
   EMAIL_TO        ${EMAIL_TO}
 EOF
@@ -176,6 +189,7 @@ log_text() {
 fail() {
     local reason=$1 rc=$2 ran=$3
     local host subject body clean tail_text output_line alert_sent=false
+    local reason_text
 
     # A failure is on record whatever the mail path does next.
     if [ "$ran" = "true" ]; then
@@ -186,8 +200,16 @@ fail() {
 
     host=$(hostname 2>/dev/null || uname -n 2>/dev/null || echo unknown)
     subject="[${host}] backup-to-git FAILED"
+
+    # Keep the reason to the width of an output line; the cut can split a
+    # character, so clean it again for the UTF-8 body.
+    reason_text=${reason:0:300}
+    if command -v iconv >/dev/null 2>&1; then
+        reason_text=$(printf '%s' "$reason_text" | iconv -f UTF-8 -t UTF-8 -c || true)
+    fi
+
     body="Host: ${host}
-Reason: ${reason}"
+Reason: ${reason_text}"
     if [ "$ran" = "true" ]; then
         body="${body}
 Exit status: ${rc}"

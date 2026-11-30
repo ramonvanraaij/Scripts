@@ -153,28 +153,51 @@ def git_operations(repo_dir):
         status_result = run_command(["git", "status", "--porcelain"], cwd=repo_dir)
         if not status_result.stdout.strip():
             # An earlier run may have committed without pushing.
-            pushed = False
             try:
                 count_result = run_command(
                     ["git", "rev-list", "--count", "@{upstream}..HEAD"],
                     cwd=repo_dir
                 )
-                if int(count_result.stdout.strip()) > 0:
-                    log_message("Unpushed commits found. Pushing to remote...")
-                    try:
-                        run_command(["git", "push"], cwd=repo_dir)
-                    except subprocess.CalledProcessError:
-                        log_message("Git push failed.", error=True)
-                        return False
-                    log_message("Backup pushed successfully.")
-                    pushed = True
-            except (subprocess.CalledProcessError, ValueError):
+                count = int(count_result.stdout.strip())
+            except subprocess.CalledProcessError:
+                # No upstream configured; compare the branch against the
+                # remotes instead.
+                try:
+                    count_result = run_command(
+                        ["git", "rev-list", "--count", "HEAD", "--not", "--remotes"],
+                        cwd=repo_dir
+                    )
+                    count = int(count_result.stdout.strip())
+                except (subprocess.CalledProcessError, ValueError):
+                    log_message(
+                        "Could not determine whether commits are unpushed.",
+                        error=True
+                    )
+                    return False
+                if count > 0:
+                    log_message(
+                        "Unpushed commits found, but no upstream branch is configured.",
+                        error=True
+                    )
+                    return False
+                log_message("No changes to commit.")
+                return True
+            except ValueError:
                 log_message(
                     "Could not determine whether commits are unpushed.",
                     error=True
                 )
                 return False
-            if not pushed:
+
+            if count > 0:
+                log_message("Unpushed commits found. Pushing to remote...")
+                try:
+                    run_command(["git", "push"], cwd=repo_dir)
+                except subprocess.CalledProcessError:
+                    log_message("Git push failed.", error=True)
+                    return False
+                log_message("Backup pushed successfully.")
+            else:
                 log_message("No changes to commit.")
             return True
     except subprocess.CalledProcessError:
